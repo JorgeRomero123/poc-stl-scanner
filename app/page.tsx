@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { AnalysisResponse, APIError } from '@/types/stl';
+import { ComprehensiveMeshAnalysis } from '@/lib/mesh-analyzer';
 
 export default function Home() {
   const [formData, setFormData] = useState({
@@ -139,7 +140,7 @@ export default function Home() {
                     value={formData.doctorName}
                     onChange={handleInputChange}
                     required
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900"
                     placeholder="Dr. Smith"
                   />
                 </div>
@@ -154,7 +155,7 @@ export default function Home() {
                     value={formData.patientName}
                     onChange={handleInputChange}
                     required
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900"
                     placeholder="John Doe"
                   />
                 </div>
@@ -172,7 +173,7 @@ export default function Home() {
                     value={formData.observations}
                     onChange={handleInputChange}
                     rows={4}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none text-gray-900"
                     placeholder="Clinical observations..."
                   />
                 </div>
@@ -186,7 +187,7 @@ export default function Home() {
                     value={formData.indications}
                     onChange={handleInputChange}
                     rows={4}
-                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none text-gray-900"
                     placeholder="Treatment indications..."
                   />
                 </div>
@@ -219,7 +220,7 @@ export default function Home() {
                         <svg className="w-8 h-8 text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
                         </svg>
-                        <span className="text-xs text-gray-500 text-center">
+                        <span className="text-xs text-gray-900 text-center">
                           {files.upper ? files.upper.name : 'Click to upload'}
                         </span>
                       </label>
@@ -247,7 +248,7 @@ export default function Home() {
                         <svg className="w-8 h-8 text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
                         </svg>
-                        <span className="text-xs text-gray-500 text-center">
+                        <span className="text-xs text-gray-900 text-center">
                           {files.lower ? files.lower.name : 'Click to upload'}
                         </span>
                       </label>
@@ -275,7 +276,7 @@ export default function Home() {
                         <svg className="w-8 h-8 text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
                         </svg>
-                        <span className="text-xs text-gray-500 text-center">
+                        <span className="text-xs text-gray-900 text-center">
                           {files.bite ? files.bite.name : 'Click to upload'}
                         </span>
                       </label>
@@ -394,35 +395,42 @@ function AnalysisResults({ result, onReset }: { result: AnalysisResponse; onRese
               </span>
             </div>
 
-            {/* Metrics */}
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-4 text-sm">
-              <div>
-                <span className="text-gray-600">Triangle Count:</span>
-                <p className="font-semibold">{file.metrics.triangleCount.toLocaleString()}</p>
+            {/* Comprehensive Metrics */}
+            {file.comprehensiveAnalysis && (
+              <ComprehensiveMetricsDisplay comprehensive={file.comprehensiveAnalysis} />
+            )}
+
+            {/* Legacy Metrics (fallback) */}
+            {!file.comprehensiveAnalysis && (
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-4 text-sm">
+                <div>
+                  <span className="text-gray-600">Triangle Count:</span>
+                  <p className="font-semibold">{file.metrics.triangleCount.toLocaleString()}</p>
+                </div>
+                <div>
+                  <span className="text-gray-600">Volume:</span>
+                  <p className="font-semibold">{file.metrics.volume.toFixed(2)} mm³</p>
+                </div>
+                <div>
+                  <span className="text-gray-600">Surface Area:</span>
+                  <p className="font-semibold">{file.metrics.surfaceArea.toFixed(2)} mm²</p>
+                </div>
+                <div>
+                  <span className="text-gray-600">Watertight:</span>
+                  <p className={`font-semibold ${file.metrics.isWatertight ? 'text-green-600' : 'text-red-600'}`}>
+                    {file.metrics.isWatertight ? 'Yes' : 'No'}
+                  </p>
+                </div>
+                <div className="col-span-2">
+                  <span className="text-gray-600">Dimensions:</span>
+                  <p className="font-semibold">
+                    {(file.metrics.boundingBox.max.x - file.metrics.boundingBox.min.x).toFixed(1)} ×
+                    {(file.metrics.boundingBox.max.y - file.metrics.boundingBox.min.y).toFixed(1)} ×
+                    {(file.metrics.boundingBox.max.z - file.metrics.boundingBox.min.z).toFixed(1)} mm
+                  </p>
+                </div>
               </div>
-              <div>
-                <span className="text-gray-600">Volume:</span>
-                <p className="font-semibold">{file.metrics.volume.toFixed(2)} mm³</p>
-              </div>
-              <div>
-                <span className="text-gray-600">Surface Area:</span>
-                <p className="font-semibold">{file.metrics.surfaceArea.toFixed(2)} mm²</p>
-              </div>
-              <div>
-                <span className="text-gray-600">Watertight:</span>
-                <p className={`font-semibold ${file.metrics.isWatertight ? 'text-green-600' : 'text-red-600'}`}>
-                  {file.metrics.isWatertight ? 'Yes' : 'No'}
-                </p>
-              </div>
-              <div className="col-span-2">
-                <span className="text-gray-600">Dimensions:</span>
-                <p className="font-semibold">
-                  {(file.metrics.boundingBox.max.x - file.metrics.boundingBox.min.x).toFixed(1)} ×
-                  {(file.metrics.boundingBox.max.y - file.metrics.boundingBox.min.y).toFixed(1)} ×
-                  {(file.metrics.boundingBox.max.z - file.metrics.boundingBox.min.z).toFixed(1)} mm
-                </p>
-              </div>
-            </div>
+            )}
 
             {/* Analysis Checkpoints */}
             <div className="space-y-2 mb-4">
@@ -479,6 +487,182 @@ function CheckItem({ label, status }: { label: string; status: boolean }) {
         </svg>
       )}
       <span className="text-sm text-gray-700">{label}</span>
+    </div>
+  );
+}
+
+// Comprehensive Metrics Display Component
+function ComprehensiveMetricsDisplay({ comprehensive }: { comprehensive: ComprehensiveMeshAnalysis }) {
+  const [expandedSection, setExpandedSection] = useState<string | null>(null);
+
+  const toggleSection = (section: string) => {
+    setExpandedSection(expandedSection === section ? null : section);
+  };
+
+  const MetricRow = ({ label, value, className = '' }: { label: string; value: string | number; className?: string }) => (
+    <div className="flex justify-between py-1">
+      <span className="text-gray-600 text-xs">{label}:</span>
+      <span className={`font-semibold text-xs ${className}`}>{value}</span>
+    </div>
+  );
+
+  const QualityBadge = ({ score }: { score: number }) => {
+    const color = score >= 80 ? 'bg-green-100 text-green-800' : score >= 60 ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800';
+    return <span className={`px-2 py-1 rounded text-xs font-semibold ${color}`}>{score.toFixed(1)}%</span>;
+  };
+
+  return (
+    <div className="space-y-3 mb-4">
+      {/* Quality Scores Summary */}
+      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+        <h6 className="font-semibold text-gray-900 text-sm mb-3">Quality Scores</h6>
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+          <div>
+            <span className="text-xs text-gray-600">Global Quality:</span>
+            <div className="mt-1"><QualityBadge score={comprehensive.qualityScores.global_quality_score} /></div>
+          </div>
+          <div>
+            <span className="text-xs text-gray-600">Integrity:</span>
+            <div className="mt-1"><QualityBadge score={comprehensive.qualityScores.integrity_score} /></div>
+          </div>
+          <div>
+            <span className="text-xs text-gray-600">Topology:</span>
+            <div className="mt-1"><QualityBadge score={comprehensive.qualityScores.topology_score} /></div>
+          </div>
+          <div>
+            <span className="text-xs text-gray-600">Completeness:</span>
+            <div className="mt-1"><QualityBadge score={comprehensive.qualityScores.completeness_score} /></div>
+          </div>
+          <div>
+            <span className="text-xs text-gray-600">Anatomy Detail:</span>
+            <div className="mt-1"><QualityBadge score={comprehensive.qualityScores.anatomy_detail_score} /></div>
+          </div>
+        </div>
+      </div>
+
+      {/* Expandable Sections */}
+      <div className="space-y-2">
+        {/* Mesh Integrity */}
+        <div className="border border-gray-200 rounded">
+          <button
+            onClick={() => toggleSection('integrity')}
+            className="w-full flex justify-between items-center p-3 hover:bg-gray-50 transition-colors"
+          >
+            <span className="text-sm font-semibold text-gray-900">Mesh Integrity</span>
+            <svg className={`w-5 h-5 transition-transform ${expandedSection === 'integrity' ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+          {expandedSection === 'integrity' && (
+            <div className="px-3 pb-3 space-y-1 bg-gray-50">
+              <MetricRow label="Watertight" value={comprehensive.integrity.is_watertight ? 'Yes' : 'No'} className={comprehensive.integrity.is_watertight ? 'text-green-600' : 'text-red-600'} />
+              <MetricRow label="Open Edges" value={comprehensive.integrity.num_open_edges} className={comprehensive.integrity.num_open_edges === 0 ? 'text-green-600' : 'text-red-600'} />
+              <MetricRow label="Non-Manifold Edges" value={comprehensive.integrity.num_non_manifold_edges} />
+              <MetricRow label="Degenerate Faces" value={comprehensive.integrity.num_degenerate_faces} />
+              <MetricRow label="Bad Normals" value={comprehensive.integrity.num_bad_normals} />
+              <MetricRow label="Inverted Faces" value={comprehensive.integrity.num_inverted_faces} />
+              <MetricRow label="Disconnected Components" value={comprehensive.integrity.num_disconnected_components} />
+              <MetricRow label="Holes Detected" value={comprehensive.integrity.holes_detected} />
+              <MetricRow label="Mesh Orientation" value={comprehensive.integrity.mesh_orientation} />
+            </div>
+          )}
+        </div>
+
+        {/* Geometry */}
+        <div className="border border-gray-200 rounded">
+          <button
+            onClick={() => toggleSection('geometry')}
+            className="w-full flex justify-between items-center p-3 hover:bg-gray-50 transition-colors"
+          >
+            <span className="text-sm font-semibold text-gray-900">Geometry & Scale</span>
+            <svg className={`w-5 h-5 transition-transform ${expandedSection === 'geometry' ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+          {expandedSection === 'geometry' && (
+            <div className="px-3 pb-3 space-y-1 bg-gray-50">
+              <MetricRow label="Volume" value={`${comprehensive.geometry.volume_mm3.toFixed(2)} mm³`} />
+              <MetricRow label="Surface Area" value={`${comprehensive.geometry.surface_area_mm2.toFixed(2)} mm²`} />
+              <MetricRow label="Dimensions (W×D×H)" value={`${comprehensive.geometry.dimensions_mm.x.toFixed(1)} × ${comprehensive.geometry.dimensions_mm.y.toFixed(1)} × ${comprehensive.geometry.dimensions_mm.z.toFixed(1)} mm`} />
+              <MetricRow label="Vertex Count" value={comprehensive.geometry.vertex_count.toLocaleString()} />
+              <MetricRow label="Face Count" value={comprehensive.geometry.face_count.toLocaleString()} />
+              <MetricRow label="Triangle Quality" value={`${comprehensive.geometry.triangle_quality_score.toFixed(1)}%`} />
+              <MetricRow label="Mesh Density" value={`${comprehensive.geometry.mesh_density.toFixed(3)} vertices/mm²`} />
+              <MetricRow label="Edge Length (avg)" value={`${comprehensive.geometry.edge_length_statistics.avg.toFixed(3)} mm`} />
+              <MetricRow label="Compactness Ratio" value={comprehensive.geometry.compactness_ratio.toFixed(3)} />
+            </div>
+          )}
+        </div>
+
+        {/* Scan Quality */}
+        <div className="border border-gray-200 rounded">
+          <button
+            onClick={() => toggleSection('scanQuality')}
+            className="w-full flex justify-between items-center p-3 hover:bg-gray-50 transition-colors"
+          >
+            <span className="text-sm font-semibold text-gray-900">Scan Quality</span>
+            <svg className={`w-5 h-5 transition-transform ${expandedSection === 'scanQuality' ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+          {expandedSection === 'scanQuality' && (
+            <div className="px-3 pb-3 space-y-1 bg-gray-50">
+              <MetricRow label="Mesh Density Uniformity" value={`${comprehensive.scanQuality.mesh_density_uniformity.toFixed(1)}%`} />
+              <MetricRow label="Missing Areas" value={comprehensive.scanQuality.missing_areas_detected} />
+              <MetricRow label="Floating Fragments" value={comprehensive.scanQuality.floating_noise_fragments} />
+              <MetricRow label="Oral Completeness" value={`${comprehensive.scanQuality.oral_completeness_percentage.toFixed(1)}%`} />
+              <MetricRow label="Motion Artifacts" value={comprehensive.scanQuality.motion_artifacts_detected ? 'Yes' : 'No'} />
+              <MetricRow label="Point Redundancy" value={`${comprehensive.scanQuality.point_redundancy_score.toFixed(1)}%`} />
+              <MetricRow label="Gingival Margin Thickness" value={`${comprehensive.scanQuality.gingival_margin_thickness_mm.toFixed(2)} mm`} />
+            </div>
+          )}
+        </div>
+
+        {/* Common Errors */}
+        <div className="border border-gray-200 rounded">
+          <button
+            onClick={() => toggleSection('errors')}
+            className="w-full flex justify-between items-center p-3 hover:bg-gray-50 transition-colors"
+          >
+            <span className="text-sm font-semibold text-gray-900">Common Errors</span>
+            <svg className={`w-5 h-5 transition-transform ${expandedSection === 'errors' ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+          {expandedSection === 'errors' && (
+            <div className="px-3 pb-3 space-y-1 bg-gray-50">
+              <MetricRow label="Floating Islands" value={comprehensive.commonErrors.floating_islands} />
+              <MetricRow label="Zero-Area Faces" value={comprehensive.commonErrors.zero_area_faces} />
+              <MetricRow label="Zero-Length Edges" value={comprehensive.commonErrors.zero_length_edges} />
+              <MetricRow label="Mesh Spikes" value={comprehensive.commonErrors.mesh_spikes} />
+              <MetricRow label="Thin Wall Areas" value={comprehensive.commonErrors.thin_wall_areas} />
+              <MetricRow label="Self-Overlapping Layers" value={comprehensive.commonErrors.self_overlapping_layers ? 'Yes' : 'No'} />
+              <MetricRow label="Scaling Errors Detected" value={comprehensive.commonErrors.scaling_errors_detected ? 'Yes' : 'No'} />
+            </div>
+          )}
+        </div>
+
+        {/* Lab Data */}
+        <div className="border border-gray-200 rounded">
+          <button
+            onClick={() => toggleSection('labData')}
+            className="w-full flex justify-between items-center p-3 hover:bg-gray-50 transition-colors"
+          >
+            <span className="text-sm font-semibold text-gray-900">Lab Data</span>
+            <svg className={`w-5 h-5 transition-transform ${expandedSection === 'labData' ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+          {expandedSection === 'labData' && (
+            <div className="px-3 pb-3 space-y-1 bg-gray-50">
+              <MetricRow label="Arch Type" value={comprehensive.labData.arch_type_detected.toUpperCase()} />
+              <MetricRow label="Estimated Teeth Count" value={comprehensive.labData.teeth_count_estimated} />
+              <MetricRow label="Max Anatomical Height" value={`${comprehensive.labData.max_anatomical_height_mm.toFixed(2)} mm`} />
+              <MetricRow label="Margin Lines Detected" value={comprehensive.labData.margin_lines_detected ? 'Yes' : 'No'} />
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

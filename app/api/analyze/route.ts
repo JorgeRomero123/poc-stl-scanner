@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import NodeStl from 'node-stl';
 import Anthropic from '@anthropic-ai/sdk';
 import { STLMetrics, AnalysisResponse, FileAnalysis } from '@/types/stl';
+import { analyzeSTLFile, ComprehensiveMeshAnalysis } from '@/lib/mesh-analyzer';
 
 // Extend NodeStl type to include missing properties from the actual implementation
 interface ExtendedNodeStl {
@@ -22,46 +23,30 @@ const anthropic = new Anthropic({
 });
 
 /**
- * Parse STL file and extract metrics
+ * Parse STL file and extract metrics (with comprehensive analysis)
  */
-async function parseSTLFile(fileBuffer: Buffer): Promise<STLMetrics> {
+async function parseSTLFile(
+  fileBuffer: Buffer,
+  fileType: 'upper' | 'lower' | 'bite'
+): Promise<{ metrics: STLMetrics; comprehensive: ComprehensiveMeshAnalysis }> {
   try {
-    const stl = new NodeStl(fileBuffer) as unknown as ExtendedNodeStl;
+    // Get comprehensive analysis
+    const comprehensive = await analyzeSTLFile(fileBuffer, fileType);
 
-    // node-stl provides boundingBox as array [x, y, z] representing dimensions
-    // and centerOfMass as array [x, y, z]
-    const [dimX, dimY, dimZ] = stl.boundingBox;
-    const [comX, comY, comZ] = stl.centerOfMass;
-
-    // Calculate bounding box min/max from center of mass and dimensions
-    // This is an approximation since node-stl doesn't provide exact min/max
-    const halfX = dimX / 2;
-    const halfY = dimY / 2;
-    const halfZ = dimZ / 2;
-
-    return {
-      volume: stl.volume,
-      surfaceArea: stl.area,
+    // Build legacy metrics format for backward compatibility
+    const metrics: STLMetrics = {
+      volume: comprehensive.geometry.volume_mm3,
+      surfaceArea: comprehensive.geometry.surface_area_mm2,
       boundingBox: {
-        min: {
-          x: comX - halfX,
-          y: comY - halfY,
-          z: comZ - halfZ
-        },
-        max: {
-          x: comX + halfX,
-          y: comY + halfY,
-          z: comZ + halfZ
-        },
+        min: comprehensive.geometry.bounding_box.min,
+        max: comprehensive.geometry.bounding_box.max,
       },
-      centerOfMass: {
-        x: comX,
-        y: comY,
-        z: comZ,
-      },
-      isWatertight: stl.isWatertight || false,
-      triangleCount: 0, // node-stl doesn't provide this, set to 0
+      centerOfMass: comprehensive.geometry.centroid,
+      isWatertight: comprehensive.integrity.is_watertight,
+      triangleCount: comprehensive.geometry.face_count,
     };
+
+    return { metrics, comprehensive };
   } catch (error) {
     console.error('Error parsing STL file:', error);
     throw new Error('Failed to parse STL file. Please ensure it is a valid STL file.');
@@ -76,12 +61,61 @@ async function analyzeWithClaude(
   patientName: string,
   observations: string,
   indications: string,
-  upperMetrics: STLMetrics,
-  lowerMetrics: STLMetrics,
-  biteMetrics: STLMetrics
+  upperData: { metrics: STLMetrics; comprehensive: ComprehensiveMeshAnalysis },
+  lowerData: { metrics: STLMetrics; comprehensive: ComprehensiveMeshAnalysis },
+  biteData: { metrics: STLMetrics; comprehensive: ComprehensiveMeshAnalysis }
 ): Promise<string> {
+  const upperMetrics = upperData.metrics;
+  const lowerMetrics = lowerData.metrics;
+  const biteMetrics = biteData.metrics;
+  const upperComp = upperData.comprehensive;
+  const lowerComp = lowerData.comprehensive;
+  const biteComp = biteData.comprehensive;
+  console.log('Preparing prompt for Claude analysis...');
+
+  const formatComprehensiveMetrics = (comp: ComprehensiveMeshAnalysis, label: string) => `
+**${label} - Comprehensive Analysis:**
+
+**Mesh Integrity:**
+- Watertight: ${comp.integrity.is_watertight ? 'Yes' : 'No'}
+- Open Edges: ${comp.integrity.num_open_edges}
+- Non-Manifold Edges: ${comp.integrity.num_non_manifold_edges}
+- Degenerate Faces: ${comp.integrity.num_degenerate_faces}
+- Bad Normals: ${comp.integrity.num_bad_normals}
+- Inverted Faces: ${comp.integrity.num_inverted_faces}
+- Disconnected Components: ${comp.integrity.num_disconnected_components}
+- Holes Detected: ${comp.integrity.holes_detected}
+
+**Geometry:**
+- Volume: ${comp.geometry.volume_mm3.toFixed(2)} mm³
+- Surface Area: ${comp.geometry.surface_area_mm2.toFixed(2)} mm²
+- Dimensions: ${comp.geometry.dimensions_mm.x.toFixed(2)} x ${comp.geometry.dimensions_mm.y.toFixed(2)} x ${comp.geometry.dimensions_mm.z.toFixed(2)} mm
+- Vertex Count: ${comp.geometry.vertex_count}
+- Face Count: ${comp.geometry.face_count}
+- Triangle Quality Score: ${comp.geometry.triangle_quality_score.toFixed(1)}%
+- Edge Length (min/avg/max): ${comp.geometry.edge_length_statistics.min.toFixed(3)} / ${comp.geometry.edge_length_statistics.avg.toFixed(3)} / ${comp.geometry.edge_length_statistics.max.toFixed(3)} mm
+
+**Scan Quality:**
+- Mesh Density Uniformity: ${comp.scanQuality.mesh_density_uniformity.toFixed(1)}%
+- Missing Areas: ${comp.scanQuality.missing_areas_detected}
+- Floating Fragments: ${comp.scanQuality.floating_noise_fragments}
+- Oral Completeness: ${comp.scanQuality.oral_completeness_percentage.toFixed(1)}%
+
+**Common Errors:**
+- Zero-Area Faces: ${comp.commonErrors.zero_area_faces}
+- Zero-Length Edges: ${comp.commonErrors.zero_length_edges}
+- Mesh Spikes: ${comp.commonErrors.mesh_spikes}
+- Floating Islands: ${comp.commonErrors.floating_islands}
+
+**Quality Scores:**
+- Integrity Score: ${comp.qualityScores.integrity_score.toFixed(1)}%
+- Topology Score: ${comp.qualityScores.topology_score.toFixed(1)}%
+- Completeness Score: ${comp.qualityScores.completeness_score.toFixed(1)}%
+- Global Quality Score: ${comp.qualityScores.global_quality_score.toFixed(1)}%
+`;
+
   const prompt = `You are an expert in dental prosthetics manufacturing and 3D model validation.
-Please analyze the following dental STL files for manufacturing readiness.
+Please analyze the following dental STL files for manufacturing readiness using the comprehensive technical data provided.
 
 **Patient Information:**
 - Doctor: ${doctorName}
@@ -89,26 +123,9 @@ Please analyze the following dental STL files for manufacturing readiness.
 - Observations: ${observations || 'None provided'}
 - Indications: ${indications || 'None provided'}
 
-**Upper Arch STL Metrics:**
-- Volume: ${upperMetrics.volume.toFixed(2)} mm³
-- Surface Area: ${upperMetrics.surfaceArea.toFixed(2)} mm²
-- Dimensions: ${(upperMetrics.boundingBox.max.x - upperMetrics.boundingBox.min.x).toFixed(2)} x ${(upperMetrics.boundingBox.max.y - upperMetrics.boundingBox.min.y).toFixed(2)} x ${(upperMetrics.boundingBox.max.z - upperMetrics.boundingBox.min.z).toFixed(2)} mm
-- Center of Mass: (${upperMetrics.centerOfMass.x.toFixed(2)}, ${upperMetrics.centerOfMass.y.toFixed(2)}, ${upperMetrics.centerOfMass.z.toFixed(2)}) mm
-- Watertight: ${upperMetrics.isWatertight ? 'Yes' : 'No'}
-
-**Lower Arch STL Metrics:**
-- Volume: ${lowerMetrics.volume.toFixed(2)} mm³
-- Surface Area: ${lowerMetrics.surfaceArea.toFixed(2)} mm²
-- Dimensions: ${(lowerMetrics.boundingBox.max.x - lowerMetrics.boundingBox.min.x).toFixed(2)} x ${(lowerMetrics.boundingBox.max.y - lowerMetrics.boundingBox.min.y).toFixed(2)} x ${(lowerMetrics.boundingBox.max.z - lowerMetrics.boundingBox.min.z).toFixed(2)} mm
-- Center of Mass: (${lowerMetrics.centerOfMass.x.toFixed(2)}, ${lowerMetrics.centerOfMass.y.toFixed(2)}, ${lowerMetrics.centerOfMass.z.toFixed(2)}) mm
-- Watertight: ${lowerMetrics.isWatertight ? 'Yes' : 'No'}
-
-**Bite Registration STL Metrics:**
-- Volume: ${biteMetrics.volume.toFixed(2)} mm³
-- Surface Area: ${biteMetrics.surfaceArea.toFixed(2)} mm²
-- Dimensions: ${(biteMetrics.boundingBox.max.x - biteMetrics.boundingBox.min.x).toFixed(2)} x ${(biteMetrics.boundingBox.max.y - biteMetrics.boundingBox.min.y).toFixed(2)} x ${(biteMetrics.boundingBox.max.z - biteMetrics.boundingBox.min.z).toFixed(2)} mm
-- Center of Mass: (${biteMetrics.centerOfMass.x.toFixed(2)}, ${biteMetrics.centerOfMass.y.toFixed(2)}, ${biteMetrics.centerOfMass.z.toFixed(2)}) mm
-- Watertight: ${biteMetrics.isWatertight ? 'Yes' : 'No'}
+${formatComprehensiveMetrics(upperComp, 'Upper Arch')}
+${formatComprehensiveMetrics(lowerComp, 'Lower Arch')}
+${formatComprehensiveMetrics(biteComp, 'Bite Registration')}
 
 Please provide a detailed analysis for each file (upper, lower, bite) addressing:
 1. Is the file watertight? (Critical for manufacturing)
@@ -184,9 +201,9 @@ function parseClaudeResponse(
   patientName: string,
   observations: string,
   indications: string,
-  upperMetrics: STLMetrics,
-  lowerMetrics: STLMetrics,
-  biteMetrics: STLMetrics
+  upperData: { metrics: STLMetrics; comprehensive: ComprehensiveMeshAnalysis },
+  lowerData: { metrics: STLMetrics; comprehensive: ComprehensiveMeshAnalysis },
+  biteData: { metrics: STLMetrics; comprehensive: ComprehensiveMeshAnalysis }
 ): AnalysisResponse {
   try {
     // Extract JSON from response (Claude might wrap it in markdown code blocks)
@@ -211,19 +228,22 @@ function parseClaudeResponse(
         upper: {
           fileName: 'upper.stl',
           fileType: 'upper',
-          metrics: upperMetrics,
+          metrics: upperData.metrics,
+          comprehensiveAnalysis: upperData.comprehensive,
           analysis: analysis.upper,
         },
         lower: {
           fileName: 'lower.stl',
           fileType: 'lower',
-          metrics: lowerMetrics,
+          metrics: lowerData.metrics,
+          comprehensiveAnalysis: lowerData.comprehensive,
           analysis: analysis.lower,
         },
         bite: {
           fileName: 'bite.stl',
           fileType: 'bite',
-          metrics: biteMetrics,
+          metrics: biteData.metrics,
+          comprehensiveAnalysis: biteData.comprehensive,
           analysis: analysis.bite,
         },
       },
@@ -306,9 +326,9 @@ export async function POST(request: NextRequest) {
     const biteBuffer = Buffer.from(await biteFile.arrayBuffer());
 
     // Parse STL files
-    const upperMetrics = await parseSTLFile(upperBuffer);
-    const lowerMetrics = await parseSTLFile(lowerBuffer);
-    const biteMetrics = await parseSTLFile(biteBuffer);
+    const upperData = await parseSTLFile(upperBuffer, 'upper');
+    const lowerData = await parseSTLFile(lowerBuffer, 'lower');
+    const biteData = await parseSTLFile(biteBuffer, 'bite');
 
     // Analyze with Claude
     const claudeResponse = await analyzeWithClaude(
@@ -316,9 +336,9 @@ export async function POST(request: NextRequest) {
       patientName,
       observations,
       indications,
-      upperMetrics,
-      lowerMetrics,
-      biteMetrics
+      upperData,
+      lowerData,
+      biteData
     );
 
     // Parse and return results
@@ -328,9 +348,9 @@ export async function POST(request: NextRequest) {
       patientName,
       observations,
       indications,
-      upperMetrics,
-      lowerMetrics,
-      biteMetrics
+      upperData,
+      lowerData,
+      biteData
     );
 
     return NextResponse.json(analysisResponse);

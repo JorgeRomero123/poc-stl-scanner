@@ -1,4 +1,6 @@
-// STL File Metrics
+import { ComprehensiveMeshAnalysis } from '@/lib/mesh-analyzer';
+
+// STL File Metrics (legacy - keeping for compatibility)
 export interface STLMetrics {
   volume: number;
   surfaceArea: number;
@@ -11,11 +13,17 @@ export interface STLMetrics {
   triangleCount: number;
 }
 
+// Extended metrics with comprehensive analysis
+export interface ExtendedSTLMetrics extends STLMetrics {
+  comprehensiveAnalysis: ComprehensiveMeshAnalysis;
+}
+
 // Individual file analysis
 export interface FileAnalysis {
   fileName: string;
   fileType: 'upper' | 'lower' | 'bite';
   metrics: STLMetrics;
+  comprehensiveAnalysis?: ComprehensiveMeshAnalysis; // Optional for backward compatibility
   analysis: {
     isWatertight: boolean;
     dimensionsReasonable: boolean;
