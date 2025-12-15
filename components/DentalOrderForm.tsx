@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   DentalOrderForm as DentalOrderFormType,
   ToothNumber,
@@ -54,6 +54,62 @@ export function DentalOrderForm({ onSubmit, onCancel }: DentalOrderFormProps) {
   const [aiPrompt, setAiPrompt] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [aiSummary, setAiSummary] = useState<string[]>([]);
+
+  // Speech recognition state
+  const [isListening, setIsListening] = useState(false);
+  const [speechSupported, setSpeechSupported] = useState(false);
+
+  // Check for speech recognition support on mount
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      setSpeechSupported(!!SpeechRecognition);
+    }
+  }, []);
+
+  const startListening = () => {
+    if (typeof window === 'undefined') return;
+
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      setAiError('Tu navegador no soporta reconocimiento de voz. Usa Chrome o Edge.');
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'es-MX';
+    recognition.continuous = false;
+    recognition.interimResults = false;
+
+    recognition.onstart = () => {
+      setIsListening(true);
+      setAiError(null);
+    };
+
+    recognition.onresult = (event: any) => {
+      const transcript = event.results[0][0].transcript;
+      setAiPrompt((prev) => prev + (prev ? ' ' : '') + transcript);
+    };
+
+    recognition.onerror = (event: any) => {
+      setIsListening(false);
+      if (event.error === 'no-speech') {
+        setAiError('No se detectó voz. Intenta de nuevo.');
+      } else if (event.error === 'not-allowed') {
+        setAiError('Permiso de micrófono denegado. Habilítalo en tu navegador.');
+      } else {
+        setAiError(`Error de reconocimiento: ${event.error}`);
+      }
+    };
+
+    recognition.onend = () => {
+      setIsListening(false);
+    };
+
+    recognition.start();
+  };
 
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {};
@@ -105,6 +161,74 @@ export function DentalOrderForm({ onSubmit, onCancel }: DentalOrderFormProps) {
     }
   };
 
+  const generateAISummary = (newData: DentalOrderFormType): string[] => {
+    const summary: string[] = [];
+    const suggestions: string[] = [];
+
+    // Doctor y Paciente
+    if (newData.doctorName && newData.doctorName.trim()) {
+      summary.push(`📋 Doctor: ${newData.doctorName}`);
+    } else {
+      suggestions.push('⚠️ Falta: Nombre del doctor');
+    }
+
+    if (newData.patientName && newData.patientName.trim()) {
+      summary.push(`👤 Paciente: ${newData.patientName}`);
+    } else {
+      suggestions.push('⚠️ Falta: Nombre del paciente');
+    }
+
+    if (newData.deliveryDate && newData.deliveryDate.trim()) {
+      const date = new Date(newData.deliveryDate);
+      summary.push(`📅 Fecha de entrega: ${date.toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' })}`);
+    } else {
+      suggestions.push('⚠️ Falta: Fecha de entrega');
+    }
+
+    // Unidades dentales
+    if (newData.selectedTeeth.length > 0) {
+      summary.push(`🦷 Unidades: ${newData.selectedTeeth.join(', ')} (${newData.selectedTeeth.length} piezas)`);
+    } else {
+      suggestions.push('⚠️ Falta: Unidades dentales');
+    }
+
+    // Tipos de trabajo
+    if (newData.workTypes.length > 0) {
+      const workTypesStr = newData.workTypes.map((wt: any) => {
+        if (wt.material) return `${wt.type} (${wt.material})`;
+        if (wt.subtype) return `${wt.type} (${wt.subtype})`;
+        return wt.type;
+      }).join(', ');
+      summary.push(`🔧 Tipos de trabajo: ${workTypesStr}`);
+    }
+
+    // Color
+    if (newData.colorInfo.shadeCode) {
+      summary.push(`🎨 Color: ${newData.colorInfo.shadeCode}`);
+    } else {
+      suggestions.push('⚠️ Falta: Color');
+    }
+
+    // Material enviado
+    const materials = Object.entries(newData.materialSent)
+      .filter(([_, value]) => value && value !== '')
+      .map(([key, value]) => `${key}: ${value}`);
+    if (materials.length > 0) {
+      summary.push(`📦 Material enviado: ${materials.length} items`);
+    }
+
+    // Tipo de envío
+    const submissionLabels = {
+      prueba_estructura: 'Prueba de estructura',
+      prueba_estetica: 'Prueba estética',
+      terminado: 'Terminado'
+    };
+    summary.push(`✅ Enviar a: ${submissionLabels[newData.submissionType]}`);
+
+    // Combinar resumen con sugerencias
+    return [...summary, ...suggestions];
+  };
+
   const handleGenerateWithAI = async () => {
     if (!aiPrompt.trim()) {
       setAiError('Por favor ingrese una descripción del caso');
@@ -113,6 +237,7 @@ export function DentalOrderForm({ onSubmit, onCancel }: DentalOrderFormProps) {
 
     setIsGenerating(true);
     setAiError(null);
+    setAiSummary([]);
 
     try {
       const response = await fetch('/api/generate-order', {
@@ -127,12 +252,17 @@ export function DentalOrderForm({ onSubmit, onCancel }: DentalOrderFormProps) {
         throw new Error(result.error || 'Error al generar con IA');
       }
 
+      // Generar resumen de cambios
+      const summary = generateAISummary(result.data);
+      setAiSummary(summary);
+
       // Llenar formulario con datos generados
       setFormData(result.data);
       // NO limpiar el prompt para que el usuario pueda ajustarlo
       setErrors({}); // Limpiar errores
     } catch (error: any) {
       setAiError(error.message || 'Error al generar con IA');
+      setAiSummary([]);
     } finally {
       setIsGenerating(false);
     }
@@ -170,13 +300,44 @@ export function DentalOrderForm({ onSubmit, onCancel }: DentalOrderFormProps) {
             Llenar con IA
           </h2>
 
-          <textarea
-            value={aiPrompt}
-            onChange={(e) => setAiPrompt(e.target.value)}
-            placeholder="Describe el caso dental y presiona 'Generar'. Ejemplo: 'Paciente Juan Pérez, necesita 3 coronas de zirconio en las piezas 16, 17 y 18, color A2, entrega para el 15 de marzo'"
-            className="w-full px-3 py-2 border border-red-300 rounded-lg focus:ring-2 focus:ring-red-500 text-gray-900 min-h-[100px] mb-3"
-            disabled={isGenerating}
-          />
+          <div className="relative">
+            <textarea
+              value={aiPrompt}
+              onChange={(e) => setAiPrompt(e.target.value)}
+              placeholder="Describe el caso dental y presiona 'Generar'. Ejemplo: 'Paciente Juan Pérez, necesita 3 coronas de zirconio en las piezas 16, 17 y 18, color A2, entrega para el 15 de marzo'"
+              className="w-full px-3 py-2 pr-12 border border-red-300 rounded-lg focus:ring-2 focus:ring-red-500 text-gray-900 min-h-[100px] mb-3"
+              disabled={isGenerating || isListening}
+            />
+            <button
+              type="button"
+              onClick={startListening}
+              disabled={isGenerating || isListening || !speechSupported}
+              className={`absolute right-2 top-2 p-2 rounded-lg transition-colors ${
+                isListening
+                  ? 'bg-red-600 text-white animate-pulse'
+                  : speechSupported
+                  ? 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+              }`}
+              title={
+                !speechSupported
+                  ? 'Reconocimiento de voz no disponible en este navegador'
+                  : isListening
+                  ? 'Escuchando...'
+                  : 'Presiona para hablar'
+              }
+            >
+              {isListening ? (
+                <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" />
+                </svg>
+              ) : (
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                </svg>
+              )}
+            </button>
+          </div>
 
           <button
             type="button"
@@ -205,6 +366,32 @@ export function DentalOrderForm({ onSubmit, onCancel }: DentalOrderFormProps) {
           {aiError && (
             <div className="mt-3 text-sm text-red-700 bg-red-100 border border-red-300 rounded p-2">
               {aiError}
+            </div>
+          )}
+
+          {aiSummary.length > 0 && (
+            <div className="mt-3 bg-green-50 border-l-4 border-green-500 rounded p-4">
+              <div className="flex items-start">
+                <svg className="w-5 h-5 text-green-600 mr-2 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <div className="flex-1">
+                  <h4 className="text-sm font-semibold text-green-900 mb-2">
+                    ✨ Campos generados por IA
+                  </h4>
+                  <ul className="space-y-1 text-sm text-green-900">
+                    {aiSummary.map((item, idx) => (
+                      <li key={idx} className="flex items-start">
+                        <span className="mr-2">•</span>
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-xs text-green-700 mt-2 italic">
+                    Revisa los campos generados y ajústalos si es necesario antes de enviar.
+                  </p>
+                </div>
+              </div>
             </div>
           )}
         </div>

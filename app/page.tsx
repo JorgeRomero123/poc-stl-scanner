@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { AnalysisResponse, APIError } from '@/types/stl';
 import { ComprehensiveMeshAnalysis } from '@/lib/mesh-analyzer';
+import { STLViewer } from '@/components/STLViewer';
 
 export default function Home() {
   const [formData, setFormData] = useState({
@@ -225,6 +226,11 @@ export default function Home() {
                         </span>
                       </label>
                     </div>
+                    {files.upper && (
+                      <div className="mt-3 relative" style={{ height: '250px' }}>
+                        <STLViewer file={files.upper} className="w-full h-full" />
+                      </div>
+                    )}
                   </div>
 
                   {/* Lower STL */}
@@ -253,6 +259,11 @@ export default function Home() {
                         </span>
                       </label>
                     </div>
+                    {files.lower && (
+                      <div className="mt-3 relative" style={{ height: '250px' }}>
+                        <STLViewer file={files.lower} className="w-full h-full" />
+                      </div>
+                    )}
                   </div>
 
                   {/* Bite STL */}
@@ -281,6 +292,11 @@ export default function Home() {
                         </span>
                       </label>
                     </div>
+                    {files.bite && (
+                      <div className="mt-3 relative" style={{ height: '250px' }}>
+                        <STLViewer file={files.bite} className="w-full h-full" />
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

@@ -21,29 +21,45 @@ El usuario describirá un caso dental. Tu tarea es generar un objeto JSON comple
 
 FECHA ACTUAL: ${today.toISOString().split('T')[0]}
 
-REGLAS IMPORTANTES:
-1. Si el usuario no menciona algún dato:
-   - doctorName: déjalo como string vacío "" si no se menciona
-   - patientName: déjalo como string vacío "" si no se menciona
-   - deliveryDate: sugiere una fecha entre ${weekFromNow.toISOString().split('T')[0]} y ${twoWeeksFromNow.toISOString().split('T')[0]}
-2. Para unidades dentales, usa SOLO estos números válidos: 17,16,15,14,13,12,11,21,22,23,24,25,26,27,47,46,45,44,43,42,41,31,32,33,34,35,36,37
-3. Los tipos de trabajo válidos son:
+REGLAS CRÍTICAS - LEE CON ATENCIÓN:
+1. SOLO llena los campos que el usuario menciona EXPLÍCITAMENTE en su descripción
+2. NO inventes ni sugieras datos que no se mencionaron
+3. Campos por defecto (SOLO estos):
+   - submissionType: usa "terminado" si no se especifica prueba
+   - articulatedBy: usa "doctor" por defecto
+   - mamelones: usa "no" por defecto
+   - translucency: { "level": 5, "description": "medio" } por defecto
+
+4. Campos que debes dejar VACÍOS/NULL si NO se mencionan:
+   - doctorName: "" si no se menciona
+   - patientName: "" si no se menciona
+   - deliveryDate: "" si no se menciona fecha
+   - selectedTeeth: [] si no se especifican números de piezas
+   - colorInfo.shadeType: null si no se menciona color
+   - colorInfo.shadeCode: null si no se menciona color
+   - colorInfo.texture: [] si no se menciona textura
+   - colorInfo.gloss: [] si no se menciona glaseado
+   - materialSent: {} vacío si no se menciona material enviado
+
+5. Para unidades dentales, usa SOLO estos números válidos: 17,16,15,14,13,12,11,21,22,23,24,25,26,27,47,46,45,44,43,42,41,31,32,33,34,35,36,37
+
+6. Tipos de trabajo válidos:
    - carillas: materiales → microcarilla, refractaria, estratificada_emax, monolitica_emax
    - zirconio: materiales → monolitica_prettau, estratificada
    - emax: materiales → monolitica, estratificada, inlay_onlay
    - metaloceramica: materiales → corona, total_metalica, inlay_onlay
    - adoro: materiales → corona, inlay_onlay
-   - implantes: requiere brand y size
-   - otros: subtype → corona_captek, encerado_diagnostico, provisionales
-4. shadeType válidos: MARRON_ROJO, MARRON_AMARILLO, GRIS, MARRON_GRIS
-5. shadeCode válidos: A1, A2, A3, A3.5, A4, B1, B2, B3, B4, C1, C2, C3, C4, D2, D3, D4
-6. texture válidos: rugoso, liso, mate, brillo
-7. gloss válidos: mate, glaseado
-8. mamelones: si o no
-9. translucency level: número entre 1-10, description debe ser nada_traslucido (1-3), medio (4-7), muy_traslucido (8-10)
-10. submissionType: terminado, prueba_estructura, o prueba_estetica
-11. articulatedBy: doctor o tecnico
-12. IMPORTANTE: Responde ÚNICAMENTE con JSON válido, sin markdown, sin explicaciones adicionales, sin bloques de código
+
+7. Colores (SOLO si se mencionan):
+   - shadeType: MARRON_ROJO, MARRON_AMARILLO, GRIS, MARRON_GRIS
+   - shadeCode: A1, A2, A3, A3.5, A4, B1, B2, B3, B4, C1, C2, C3, C4, D2, D3, D4
+
+8. IMPORTANTE: Responde ÚNICAMENTE con JSON válido, sin markdown, sin explicaciones
+
+EJEMPLO - Prompt: "necesito una corona de zirconio"
+CORRECTO: solo llena workTypes con zirconio y submissionType="terminado".
+         deliveryDate="", selectedTeeth=[], colorInfo todo null/vacío, materialSent={}
+INCORRECTO: NO agregues color, fecha, texturas, o unidades dentales si no se mencionaron
 
 SCHEMA JSON EXACTO (NO agregues campos que no estén aquí):
 {
