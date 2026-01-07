@@ -12,8 +12,6 @@ function buildPrompt(userInput: string): string {
   const today = new Date();
   const weekFromNow = new Date(today);
   weekFromNow.setDate(today.getDate() + 7);
-  const twoWeeksFromNow = new Date(today);
-  twoWeeksFromNow.setDate(today.getDate() + 14);
 
   return `Eres un asistente especializado en órdenes de trabajo para laboratorios dentales en México.
 
@@ -21,80 +19,184 @@ El usuario describirá un caso dental. Tu tarea es generar un objeto JSON comple
 
 FECHA ACTUAL: ${today.toISOString().split('T')[0]}
 
-REGLAS CRÍTICAS - LEE CON ATENCIÓN:
-1. SOLO llena los campos que el usuario menciona EXPLÍCITAMENTE en su descripción
-2. NO inventes ni sugieras datos que no se mencionaron
-3. Campos por defecto (SOLO estos):
-   - submissionType: usa "terminado" si no se especifica prueba
-   - articulatedBy: usa "doctor" por defecto
-   - mamelones: usa "no" por defecto
-   - translucency: { "level": 5, "description": "medio" } por defecto
+REGLAS CRÍTICAS:
+1. SOLO llena los campos que el usuario menciona EXPLÍCITAMENTE
+2. NO inventes datos que no se mencionaron
+3. Campos por defecto:
+   - tipoCaso: "nuevo"
+   - tipoTrabajo: "restauracion"
+   - tipoRestauracion: detecta de la descripción (corona, puente, carilla, incrustacion, provisional, encerado_diagnostico)
+   - tipoImpresion: "digital" si no se especifica
+   - escanerUtilizado: "iTero" por defecto
+   - trabajoSobreImplante: false (a menos que se mencione implante)
+   - material: "zirconia_monolitica" por defecto
+   - submissionType: "terminado"
+   - articulatedBy: "doctor"
+   - aceptaTerminos: false
 
-4. Campos que debes dejar VACÍOS/NULL si NO se mencionan:
-   - doctorName: "" si no se menciona
-   - patientName: "" si no se menciona
-   - deliveryDate: "" si no se menciona fecha
-   - selectedTeeth: [] si no se especifican números de piezas
-   - colorInfo.shadeType: null si no se menciona color
-   - colorInfo.shadeCode: null si no se menciona color
-   - colorInfo.texture: [] si no se menciona textura
-   - colorInfo.gloss: [] si no se menciona glaseado
-   - materialSent: {} vacío si no se menciona material enviado
+4. DETECCIÓN DE TIPO DE RESTAURACIÓN:
+   - Si menciona "corona(s)": tipoRestauracion = "corona"
+   - Si menciona "puente": tipoRestauracion = "puente"
+   - Si menciona "carilla(s)" o "veneer": tipoRestauracion = "carilla"
+   - Si menciona "inlay", "onlay", "incrustación": tipoRestauracion = "incrustacion"
+   - Si menciona "provisional" o "temporal": tipoRestauracion = "provisional"
+   - Si menciona "encerado diagnóstico" o "wax-up": tipoRestauracion = "encerado_diagnostico"
 
-5. Para unidades dentales, usa SOLO estos números válidos: 17,16,15,14,13,12,11,21,22,23,24,25,26,27,47,46,45,44,43,42,41,31,32,33,34,35,36,37
+5. DETECCIÓN DE MATERIAL:
+   - "zirconio/zirconia monolítica/monolitico": material = "zirconia_monolitica"
+   - "zirconio estratificado/layered": material = "zirconia_estratificada"
+   - "disilicato/emax/e-max": material = "disilicato_litio"
+   - "metal no precioso": material = "no_precioso"
+   - "metal precioso/oro": material = "precioso"
+   - "pmma/acrílico": material = "pmma"
+   - "resina flexible": material = "resina_flexible"
 
-6. Tipos de trabajo válidos:
-   - carillas: materiales → microcarilla, refractaria, estratificada_emax, monolitica_emax
-   - zirconio: materiales → monolitica_prettau, estratificada
-   - emax: materiales → monolitica, estratificada, inlay_onlay
-   - metaloceramica: materiales → corona, total_metalica, inlay_onlay
-   - adoro: materiales → corona, inlay_onlay
+6. DETECCIÓN DE IMPLANTE:
+   - Si menciona "implante", "implant", "sobre implante": trabajoSobreImplante = true
+   - Llena informacionImplante con la info mencionada
 
-7. Colores (SOLO si se mencionan):
-   - shadeType: MARRON_ROJO, MARRON_AMARILLO, GRIS, MARRON_GRIS
-   - shadeCode: A1, A2, A3, A3.5, A4, B1, B2, B3, B4, C1, C2, C3, C4, D2, D3, D4
+7. COLORES (solo si se mencionan):
+   - shadeType y shadeCode: A1-A4, B1-B4, C1-C4, D2-D4
+   - Si menciona "A2", "A3", etc., llena colorInfo.shadeCode
 
-8. IMPORTANTE: Responde ÚNICAMENTE con JSON válido, sin markdown, sin explicaciones
+8. UNIDADES DENTALES (FDI):
+   - Válidos: 17,16,15,14,13,12,11,21,22,23,24,25,26,27,47,46,45,44,43,42,41,31,32,33,34,35,36,37
+   - Si menciona "16, 17 y 18", usa solo los válidos: ["16", "17"]
 
-EJEMPLO - Prompt: "necesito una corona de zirconio"
-CORRECTO: solo llena workTypes con zirconio y submissionType="terminado".
-         deliveryDate="", selectedTeeth=[], colorInfo todo null/vacío, materialSent={}
-INCORRECTO: NO agregues color, fecha, texturas, o unidades dentales si no se mencionaron
+9. IMPORTANTE: Responde ÚNICAMENTE con JSON válido, sin markdown
 
-SCHEMA JSON EXACTO (NO agregues campos que no estén aquí):
+SCHEMA JSON COMPLETO:
 {
-  "doctorName": "string",
-  "patientName": "string",
-  "deliveryDate": "YYYY-MM-DD",
-  "selectedTeeth": ["17", "16"],
-  "workTypes": [
-    { "type": "carillas", "material": "microcarilla" }
-  ],
-  "materialSent": {
-    "fotografias": 2,
-    "impresion": 1,
-    "antagonista": 1,
-    "registroOclusal": 0,
-    "modeloEstudio": 0,
-    "arcoFacial": 0
+  "doctorName": "",
+  "clinicaConsultorio": "",
+  "telefonoDoctor": "",
+  "correoDoctor": "",
+  "patientName": "",
+  "apellidosPaciente": "",
+  "numeroExpediente": "",
+  "edadPaciente": null,
+  "deliveryDate": "",
+  "tipoCaso": "nuevo",
+  "motivoGarantia": "",
+  "seDevuelveTrabajoOriginal": null,
+  "tipoTrabajo": "restauracion",
+  "tipoRestauracion": "corona",
+  "selectedTeeth": [],
+  "tipoImpresion": "digital",
+  "archivoSTL": "",
+  "escanerUtilizado": "iTero",
+  "otroEscaner": "",
+  "tipoSilicon": null,
+  "notaModeloFisico": "",
+  "trabajoSobreImplante": false,
+  "informacionImplante": null,
+  "material": "zirconia_monolitica",
+  "oclusionDiseno": {
+    "tipoOclusion": "normal",
+    "espacioInteroclusalSuficiente": true,
+    "solucionEspacioInsuficiente": null
   },
+  "nivelCaracterizacion": "media",
+  "translucidez": "media",
+  "workTypes": [],
+  "materialSent": {},
   "submissionType": "terminado",
+  "colorInfo": {
+    "shadeType": null,
+    "shadeCode": null,
+    "customColor": "",
+    "texture": [],
+    "gloss": [],
+    "mamelones": "no",
+    "translucency": { "level": 5, "description": "medio" }
+  },
+  "articulatedBy": "doctor",
+  "observacionesClinicas": "",
+  "aceptaTerminos": false
+}
+
+EJEMPLOS:
+
+Usuario: "Corona de zirconio monolítico en pieza 16, color A2"
+Respuesta:
+{
+  "doctorName": "",
+  "patientName": "",
+  "deliveryDate": "",
+  "tipoCaso": "nuevo",
+  "tipoTrabajo": "restauracion",
+  "tipoRestauracion": "corona",
+  "selectedTeeth": ["16"],
+  "tipoImpresion": "digital",
+  "escanerUtilizado": "iTero",
+  "trabajoSobreImplante": false,
+  "material": "zirconia_monolitica",
   "colorInfo": {
     "shadeType": "MARRON_ROJO",
     "shadeCode": "A2",
-    "customColor": "",
-    "texture": ["liso"],
-    "gloss": ["glaseado"],
-    "mamelones": "si",
+    "texture": [],
+    "gloss": [],
+    "mamelones": "no",
     "translucency": { "level": 5, "description": "medio" }
   },
-  "articulatedBy": "doctor"
+  "oclusionDiseno": {
+    "tipoOclusion": "normal",
+    "espacioInteroclusalSuficiente": true
+  },
+  "workTypes": [],
+  "materialSent": {},
+  "submissionType": "terminado",
+  "articulatedBy": "doctor",
+  "aceptaTerminos": false
+}
+
+Usuario: "Dr. Juan Pérez, paciente María García, corona sobre implante en 11, disilicato de litio"
+Respuesta:
+{
+  "doctorName": "Dr. Juan Pérez",
+  "patientName": "María García",
+  "deliveryDate": "",
+  "tipoCaso": "nuevo",
+  "tipoTrabajo": "restauracion",
+  "tipoRestauracion": "corona",
+  "selectedTeeth": ["11"],
+  "tipoImpresion": "digital",
+  "escanerUtilizado": "iTero",
+  "trabajoSobreImplante": true,
+  "informacionImplante": {
+    "marcaImplante": "",
+    "sistemaConexion": "",
+    "numeroImplantes": 1,
+    "tipoRestauracion": "corona_atornillada",
+    "tipoAditamento": "ti_base",
+    "doctorEnviaTornillo": false,
+    "perfilEmergencia": "convexo",
+    "condicionTejidoBlando": "normal"
+  },
+  "material": "disilicato_litio",
+  "colorInfo": {
+    "shadeType": null,
+    "shadeCode": null,
+    "texture": [],
+    "gloss": [],
+    "mamelones": "no",
+    "translucency": { "level": 5, "description": "medio" }
+  },
+  "oclusionDiseno": {
+    "tipoOclusion": "normal",
+    "espacioInteroclusalSuficiente": true
+  },
+  "workTypes": [],
+  "materialSent": {},
+  "submissionType": "terminado",
+  "articulatedBy": "doctor",
+  "aceptaTerminos": false
 }
 
 DESCRIPCIÓN DEL CASO DEL USUARIO:
 ${userInput}
 
-Genera el JSON ahora (solo JSON, nada más):`;
+Genera el JSON ahora (solo JSON, sin markdown):`;
 }
 
 // Helper function to parse Claude's response

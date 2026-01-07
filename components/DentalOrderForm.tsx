@@ -13,12 +13,26 @@ import {
   WorkType,
   MaterialSent,
   SubmissionType,
+  TipoCaso,
+  TipoTrabajo,
+  TipoRestauracion,
+  TipoImpresion,
+  EscanerIntraoral,
+  TipoSilicon,
+  InformacionImplante,
+  Material,
+  OclusionDiseno,
 } from '@/types/dental-order';
 import { DoctorPatientInfo } from './dental-order/DoctorPatientInfo';
 import { ToothSelector } from './dental-order/ToothSelector';
-import { WorkTypeSelector } from './dental-order/WorkTypeSelector';
 import { MaterialSentSection } from './dental-order/MaterialSentSection';
 import { ColorDiagram } from './dental-order/ColorDiagram';
+import { CaseTypeSection } from './dental-order/CaseTypeSection';
+import { WorkAndRestorationTypeSection } from './dental-order/WorkAndRestorationTypeSection';
+import { ImpressionTypeSection } from './dental-order/ImpressionTypeSection';
+import { ImplantSection } from './dental-order/ImplantSection';
+import { MaterialSection } from './dental-order/MaterialSection';
+import { OcclusionSection } from './dental-order/OcclusionSection';
 
 interface DentalOrderFormProps {
   onSubmit: (formData: DentalOrderFormType) => void;
@@ -27,10 +41,53 @@ interface DentalOrderFormProps {
 
 export function DentalOrderForm({ onSubmit, onCancel }: DentalOrderFormProps) {
   const [formData, setFormData] = useState<DentalOrderFormType>({
+    // Datos del doctor
     doctorName: '',
+    clinicaConsultorio: '',
+    telefonoDoctor: '',
+    correoDoctor: '',
+
+    // Datos del paciente
     patientName: '',
+    apellidosPaciente: '',
+    numeroExpediente: '',
+    edadPaciente: undefined,
     deliveryDate: '',
+
+    // Tipo de caso
+    tipoCaso: 'nuevo',
+    motivoGarantia: '',
+    seDevuelveTrabajoOriginal: undefined,
+
+    // Tipo de trabajo
+    tipoTrabajo: 'restauracion',
+    tipoRestauracion: 'corona',
+
+    // Selección de dientes
     selectedTeeth: [],
+
+    // Tipo de impresión
+    tipoImpresion: 'digital',
+    archivoSTL: '',
+    escanerUtilizado: 'iTero',
+    otroEscaner: '',
+    tipoSilicon: undefined,
+    notaModeloFisico: '',
+
+    // Trabajo sobre implante
+    trabajoSobreImplante: false,
+    informacionImplante: undefined,
+
+    // Material
+    material: 'zirconia_monolitica',
+
+    // Oclusión y diseño
+    oclusionDiseno: {
+      tipoOclusion: 'normal',
+      espacioInteroclusalSuficiente: true,
+    },
+
+    // Campos existentes (mantener compatibilidad)
     workTypes: [],
     materialSent: {},
     submissionType: 'terminado',
@@ -46,6 +103,10 @@ export function DentalOrderForm({ onSubmit, onCancel }: DentalOrderFormProps) {
       },
     },
     articulatedBy: 'doctor',
+
+    // Instrucciones finales
+    observacionesClinicas: '',
+    aceptaTerminos: false,
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -114,24 +175,120 @@ export function DentalOrderForm({ onSubmit, onCancel }: DentalOrderFormProps) {
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {};
 
+    // Validación de datos del doctor
     if (!formData.doctorName.trim()) {
       newErrors.doctorName = 'El nombre del doctor es requerido';
     }
 
+    // Validación de datos del paciente
     if (!formData.patientName.trim()) {
       newErrors.patientName = 'El nombre del paciente es requerido';
     }
 
     if (!formData.deliveryDate) {
-      newErrors.deliveryDate = 'La fecha de entrega es requerida';
+      newErrors.deliveryDate = 'La fecha de cita es requerida';
     }
 
-    if (formData.selectedTeeth.length === 0) {
-      newErrors.selectedTeeth = 'Debe seleccionar al menos una unidad dental';
+    // Validación de tipo de caso
+    if (formData.tipoCaso === 'garantia') {
+      if (!formData.motivoGarantia || !formData.motivoGarantia.trim()) {
+        newErrors.motivoGarantia = 'Debe especificar el motivo de la garantía';
+      }
+      if (formData.seDevuelveTrabajoOriginal === undefined) {
+        newErrors.seDevuelveTrabajoOriginal = 'Debe indicar si se devuelve el trabajo original';
+      }
     }
 
-    if (formData.workTypes.length === 0) {
-      newErrors.workTypes = 'Debe seleccionar al menos un tipo de trabajo';
+    // Validación de tipo de trabajo
+    if (formData.tipoTrabajo === 'restauracion') {
+      if (!formData.tipoRestauracion) {
+        newErrors.tipoRestauracion = 'Debe seleccionar un tipo de restauración';
+      }
+
+      // Validación de dientes
+      if (formData.selectedTeeth.length === 0) {
+        newErrors.selectedTeeth = 'Debe seleccionar al menos una unidad dental';
+      }
+
+      // Validación de impresión
+      if (!formData.tipoImpresion) {
+        newErrors.tipoImpresion = 'Debe seleccionar un tipo de impresión';
+      } else if (formData.tipoImpresion === 'digital') {
+        if (!formData.archivoSTL || !formData.archivoSTL.trim()) {
+          newErrors.archivoSTL = 'El archivo STL es requerido';
+        }
+        if (!formData.escanerUtilizado) {
+          newErrors.escanerUtilizado = 'Debe seleccionar el escáner utilizado';
+        } else if (formData.escanerUtilizado === 'Otro' && (!formData.otroEscaner || !formData.otroEscaner.trim())) {
+          newErrors.otroEscaner = 'Debe especificar el nombre del escáner';
+        }
+      } else if (formData.tipoImpresion === 'convencional') {
+        if (!formData.tipoSilicon) {
+          newErrors.tipoSilicon = 'Debe seleccionar el tipo de silicón';
+        }
+      }
+
+      // Validación de implante (si aplica)
+      if (formData.trabajoSobreImplante) {
+        const implante = formData.informacionImplante;
+        if (!implante) {
+          newErrors.informacionImplante = 'Debe proporcionar información del implante';
+        } else {
+          if (!implante.marcaImplante || !implante.marcaImplante.trim()) {
+            newErrors.marcaImplante = 'La marca del implante es requerida';
+          }
+          if (!implante.sistemaConexion || !implante.sistemaConexion.trim()) {
+            newErrors.sistemaConexion = 'El sistema/tipo de conexión es requerido';
+          }
+          if (!implante.numeroImplantes || implante.numeroImplantes < 1) {
+            newErrors.numeroImplantes = 'El número de implantes es requerido';
+          }
+          if (!implante.tipoRestauracion) {
+            newErrors.tipoRestauracion = 'El tipo de restauración sobre implante es requerido';
+          }
+          if (!implante.tipoAditamento) {
+            newErrors.tipoAditamento = 'El tipo de aditamento es requerido';
+          }
+          if (!implante.perfilEmergencia) {
+            newErrors.perfilEmergencia = 'El perfil de emergencia es requerido';
+          }
+          if (!implante.condicionTejidoBlando) {
+            newErrors.condicionTejidoBlando = 'La condición del tejido blando es requerida';
+          }
+          // Archivos requeridos
+          if (!implante.radiografiaPeriapical || !implante.radiografiaPeriapical.trim()) {
+            newErrors.radiografiaPeriapical = 'La radiografía periapical es requerida';
+          }
+          if (!implante.cbct || !implante.cbct.trim()) {
+            newErrors.cbct = 'El CBCT es requerido';
+          }
+        }
+      }
+
+      // Validación de material
+      if (!formData.material) {
+        newErrors.material = 'Debe seleccionar un material';
+      }
+
+      // Validación de oclusión
+      if (!formData.oclusionDiseno) {
+        newErrors.oclusionDiseno = 'Debe proporcionar información de oclusión';
+      } else {
+        if (!formData.oclusionDiseno.tipoOclusion) {
+          newErrors.tipoOclusion = 'Debe seleccionar el tipo de oclusión';
+        }
+        if (formData.oclusionDiseno.espacioInteroclusalSuficiente === undefined) {
+          newErrors.espacioInteroclusalSuficiente = 'Debe indicar si hay espacio interoclusal suficiente';
+        }
+        if (formData.oclusionDiseno.espacioInteroclusalSuficiente === false && !formData.oclusionDiseno.solucionEspacioInsuficiente) {
+          newErrors.solucionEspacioInsuficiente = 'Debe seleccionar una solución';
+        }
+      }
+    }
+
+    // Validación de términos y condiciones
+    if (!formData.aceptaTerminos) {
+      newErrors.aceptaTerminos = 'Debe aceptar los términos y condiciones';
     }
 
     setErrors(newErrors);
@@ -279,10 +436,22 @@ export function DentalOrderForm({ onSubmit, onCancel }: DentalOrderFormProps) {
         {/* Doctor and Patient Information */}
         <DoctorPatientInfo
           doctorName={formData.doctorName}
+          clinicaConsultorio={formData.clinicaConsultorio}
+          telefonoDoctor={formData.telefonoDoctor}
+          correoDoctor={formData.correoDoctor}
           patientName={formData.patientName}
+          apellidosPaciente={formData.apellidosPaciente}
+          numeroExpediente={formData.numeroExpediente}
+          edadPaciente={formData.edadPaciente}
           deliveryDate={formData.deliveryDate}
           onDoctorNameChange={(value) => updateFormData('doctorName', value)}
+          onClinicaConsultorioChange={(value) => updateFormData('clinicaConsultorio', value)}
+          onTelefonoDoctorChange={(value) => updateFormData('telefonoDoctor', value)}
+          onCorreoDoctorChange={(value) => updateFormData('correoDoctor', value)}
           onPatientNameChange={(value) => updateFormData('patientName', value)}
+          onApellidosPacienteChange={(value) => updateFormData('apellidosPaciente', value)}
+          onNumeroExpedienteChange={(value) => updateFormData('numeroExpediente', value)}
+          onEdadPacienteChange={(value) => updateFormData('edadPaciente', value)}
           onDeliveryDateChange={(value) => updateFormData('deliveryDate', value)}
           errors={errors}
         />
@@ -290,6 +459,17 @@ export function DentalOrderForm({ onSubmit, onCancel }: DentalOrderFormProps) {
         <div className="text-xs text-gray-600 italic">
           Favor de enviar el original a Fusión Taller Dental y conservar la copia para el expediente.
         </div>
+
+        {/* Tipo de Caso */}
+        <CaseTypeSection
+          tipoCaso={formData.tipoCaso}
+          motivoGarantia={formData.motivoGarantia}
+          seDevuelveTrabajoOriginal={formData.seDevuelveTrabajoOriginal}
+          onTipoCasoChange={(value) => updateFormData('tipoCaso', value)}
+          onMotivoGarantiaChange={(value) => updateFormData('motivoGarantia', value)}
+          onSeDevuelveTrabajoOriginalChange={(value) => updateFormData('seDevuelveTrabajoOriginal', value)}
+          errors={errors}
+        />
 
         {/* AI Prompt Section */}
         <div className="border-2 border-red-600 rounded-lg p-4 bg-red-50">
@@ -396,6 +576,15 @@ export function DentalOrderForm({ onSubmit, onCancel }: DentalOrderFormProps) {
           )}
         </div>
 
+        {/* Tipo de Trabajo y Restauración */}
+        <WorkAndRestorationTypeSection
+          tipoTrabajo={formData.tipoTrabajo}
+          tipoRestauracion={formData.tipoRestauracion}
+          onTipoTrabajoChange={(value) => updateFormData('tipoTrabajo', value)}
+          onTipoRestauracionChange={(value) => updateFormData('tipoRestauracion', value)}
+          errors={errors}
+        />
+
         {/* Tooth Selector */}
         <ToothSelector
           selectedTeeth={formData.selectedTeeth}
@@ -403,12 +592,50 @@ export function DentalOrderForm({ onSubmit, onCancel }: DentalOrderFormProps) {
           error={errors.selectedTeeth}
         />
 
-        {/* Work Type Selector */}
-        <WorkTypeSelector
-          workTypes={formData.workTypes}
-          onWorkTypesChange={(types) => updateFormData('workTypes', types)}
-          error={errors.workTypes}
-        />
+        {/* Secciones condicionales para Restauración */}
+        {formData.tipoTrabajo === 'restauracion' && (
+          <>
+            {/* Tipo de Impresión */}
+            <ImpressionTypeSection
+              tipoImpresion={formData.tipoImpresion || 'digital'}
+              archivoSTL={formData.archivoSTL}
+              escanerUtilizado={formData.escanerUtilizado}
+              otroEscaner={formData.otroEscaner}
+              tipoSilicon={formData.tipoSilicon}
+              notaModeloFisico={formData.notaModeloFisico}
+              onTipoImpresionChange={(value) => updateFormData('tipoImpresion', value)}
+              onArchivoSTLChange={(value) => updateFormData('archivoSTL', value)}
+              onEscanerUtilizadoChange={(value) => updateFormData('escanerUtilizado', value)}
+              onOtroEscanerChange={(value) => updateFormData('otroEscaner', value)}
+              onTipoSiliconChange={(value) => updateFormData('tipoSilicon', value)}
+              onNotaModeloFisicoChange={(value) => updateFormData('notaModeloFisico', value)}
+              errors={errors}
+            />
+
+            {/* Trabajo sobre Implante */}
+            <ImplantSection
+              trabajoSobreImplante={formData.trabajoSobreImplante || false}
+              informacionImplante={formData.informacionImplante}
+              onTrabajoSobreImplanteChange={(value) => updateFormData('trabajoSobreImplante', value)}
+              onInformacionImplanteChange={(value) => updateFormData('informacionImplante', value)}
+              errors={errors}
+            />
+
+            {/* Material */}
+            <MaterialSection
+              material={formData.material}
+              onMaterialChange={(value) => updateFormData('material', value)}
+              errors={errors}
+            />
+
+            {/* Oclusión y Diseño */}
+            <OcclusionSection
+              oclusionDiseno={formData.oclusionDiseno}
+              onOclusionDisenoChange={(value) => updateFormData('oclusionDiseno', value)}
+              errors={errors}
+            />
+          </>
+        )}
 
         {/* Material Sent */}
         <MaterialSentSection
@@ -423,6 +650,47 @@ export function DentalOrderForm({ onSubmit, onCancel }: DentalOrderFormProps) {
           submissionType={formData.submissionType}
           onSubmissionTypeChange={(type) => updateFormData('submissionType', type)}
         />
+
+        {/* Instrucciones Finales */}
+        <div className="border border-gray-300 rounded p-4">
+          <h3 className="text-sm font-bold text-gray-900 mb-3 uppercase">
+            Instrucciones Finales
+          </h3>
+
+          <div className="space-y-4">
+            <div>
+              <label htmlFor="observacionesClinicas" className="block text-sm font-medium text-gray-700 mb-1">
+                Observaciones clínicas
+              </label>
+              <textarea
+                id="observacionesClinicas"
+                value={formData.observacionesClinicas || ''}
+                onChange={(e) => updateFormData('observacionesClinicas', e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-red-500 text-gray-900 min-h-[100px]"
+                placeholder="Instrucciones adicionales, observaciones o comentarios..."
+              />
+            </div>
+
+            <div>
+              <label className="flex items-start space-x-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formData.aceptaTerminos || false}
+                  onChange={(e) => updateFormData('aceptaTerminos', e.target.checked)}
+                  className={`mt-1 w-4 h-4 text-red-600 border-gray-300 rounded focus:ring-red-500 ${
+                    errors.aceptaTerminos ? 'border-red-500' : ''
+                  }`}
+                />
+                <span className="text-sm text-gray-900">
+                  Acepto los términos y condiciones. Confirmo que la información proporcionada es correcta. <span className="text-red-600">*</span>
+                </span>
+              </label>
+              {errors.aceptaTerminos && (
+                <p className="text-red-600 text-xs mt-1">{errors.aceptaTerminos}</p>
+              )}
+            </div>
+          </div>
+        </div>
 
         {/* Footer Information */}
         <div className="text-xs text-gray-600 text-center border-t pt-4">

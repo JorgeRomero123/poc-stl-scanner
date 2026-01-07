@@ -73,26 +73,6 @@ export function ColorDiagram({
     <div className="border border-gray-300 rounded p-4">
       <h3 className="text-sm font-bold text-red-600 mb-4 uppercase">Diagrama de Color</h3>
 
-      {/* Tooth Diagram */}
-      <div className="mb-4 p-4 bg-gray-50 rounded flex justify-center">
-        <svg width="300" height="100" viewBox="0 0 300 100" className="text-gray-400">
-          {/* Simplified tooth diagram */}
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <ellipse
-              key={i}
-              cx={25 + i * 50}
-              cy="50"
-              rx="20"
-              ry="35"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeDasharray="4 2"
-            />
-          ))}
-        </svg>
-      </div>
-
       {/* Shade Selection */}
       <div className="mb-4">
         <div className="text-xs font-semibold text-gray-900 mb-2">Color:</div>

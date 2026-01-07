@@ -1,5 +1,20 @@
 // Dental Laboratory Work Order Form Types
 
+// ============================================================================
+// TIPOS DE CASO Y TRABAJO
+// ============================================================================
+
+export type TipoCaso = 'nuevo' | 'garantia' | 'ajuste';
+export type TipoTrabajo = 'restauracion' | 'protesis';
+export type TipoRestauracion = 'corona' | 'puente' | 'carilla' | 'incrustacion' | 'provisional' | 'encerado_diagnostico';
+export type TipoImpresion = 'digital' | 'convencional';
+export type EscanerIntraoral = 'iTero' | '3Shape TRIOS' | 'Medit' | 'Carestream' | 'Otro';
+export type TipoSilicon = 'adicion' | 'condensacion';
+
+// ============================================================================
+// DIENTES (Odontograma FDI)
+// ============================================================================
+
 export type ToothNumber =
   | '17' | '16' | '15' | '14' | '13' | '12' | '11'
   | '21' | '22' | '23' | '24' | '25' | '26' | '27'
@@ -100,32 +115,149 @@ export interface ColorInformation {
 // Submission Type
 export type SubmissionType = 'prueba_estructura' | 'prueba_estetica' | 'terminado';
 
+// ============================================================================
+// SECCIÓN DE IMPLANTES (CONDICIONAL)
+// ============================================================================
+
+export type TipoRestauracionImplante = 'corona_atornillada' | 'corona_cementada' | 'puente_implantes' | 'protesis_hibrida';
+export type AccesoTornillo = 'oclusal' | 'palatino_lingual';
+export type TipoCemento = 'temporal' | 'definitivo' | 'resina';
+export type DisenoPontico = 'ovoide' | 'modificado' | 'higienico';
+export type TipoEstructura = 'titanio' | 'cromo_cobalto' | 'zirconia';
+export type MaterialRecubrimiento = 'acrilico' | 'composite' | 'ceramica';
+export type TipoAditamento = 'ti_base' | 'ucla' | 'pilar_personalizado';
+export type PerfilEmergencia = 'recto' | 'convexo' | 'personalizado';
+export type CondicionTejidoBlando = 'normal' | 'delgado' | 'comprometido';
+
+export interface InformacionImplante {
+  marcaImplante: string;
+  sistemaConexion: string;
+  diametro?: number;
+  longitud?: number;
+  numeroImplantes: number;
+  tipoRestauracion: TipoRestauracionImplante;
+
+  // Campos condicionales según tipo de restauración
+  accesoTornillo?: AccesoTornillo; // solo si corona_atornillada
+  torqueRecomendado?: number; // solo si corona_atornillada
+  tipoCemento?: TipoCemento; // solo si corona_cementada
+  alturaPilar?: number; // solo si corona_cementada
+  numeroUnidades?: number; // solo si puente_implantes
+  disenoPontico?: DisenoPontico; // solo si puente_implantes
+  tipoEstructura?: TipoEstructura; // solo si protesis_hibrida
+  materialRecubrimiento?: MaterialRecubrimiento; // solo si protesis_hibrida
+
+  // Componentes
+  tipoAditamento: TipoAditamento;
+  doctorEnviaTornillo: boolean;
+
+  // Tejidos
+  perfilEmergencia: PerfilEmergencia;
+  condicionTejidoBlando: CondicionTejidoBlando;
+
+  // Archivos adjuntos (URLs o nombres de archivo)
+  radiografiaPeriapical?: string;
+  cbct?: string;
+}
+
+// ============================================================================
+// MATERIAL
+// ============================================================================
+
+export type MaterialCeramico = 'zirconia_monolitica' | 'zirconia_estratificada' | 'disilicato_litio';
+export type MaterialMetal = 'no_precioso' | 'precioso';
+export type MaterialResina = 'pmma' | 'resina_flexible';
+export type Material = MaterialCeramico | MaterialMetal | MaterialResina;
+
+// ============================================================================
+// COLOR Y ESTÉTICA (Extensión)
+// ============================================================================
+
+export type NivelCaracterizacion = 'ninguna' | 'clara' | 'media' | 'intensa';
+export type Translucidez = 'baja' | 'media' | 'alta';
+
+// ============================================================================
+// OCLUSIÓN Y DISEÑO
+// ============================================================================
+
+export type TipoOclusion = 'normal' | 'mordida_profunda' | 'mordida_abierta' | 'bruxismo';
+export type SolucionEspacioInsuficiente = 'llamar_doctor' | 'metal_oclusal' | 'desgastar_antagonista';
+
+export interface OclusionDiseno {
+  tipoOclusion: TipoOclusion;
+  espacioInteroclusalSuficiente: boolean;
+  solucionEspacioInsuficiente?: SolucionEspacioInsuficiente;
+}
+
 // Main Dental Order Form
 export interface DentalOrderForm {
-  // Doctor and Patient Info
+  // ========== DATOS DEL DOCTOR (extendidos) ==========
   doctorName: string;
-  patientName: string;
-  deliveryDate: string;
+  clinicaConsultorio?: string;
+  telefonoDoctor?: string;
+  correoDoctor?: string;
 
-  // Tooth Units Selected
+  // ========== DATOS DEL PACIENTE (extendidos) ==========
+  patientName: string;
+  apellidosPaciente?: string;
+  numeroExpediente?: string;
+  edadPaciente?: number;
+  deliveryDate: string; // fechaCita
+
+  // ========== TIPO DE CASO (nuevo - condicional) ==========
+  tipoCaso: TipoCaso;
+  motivoGarantia?: string; // requerido si tipoCaso = 'garantia'
+  seDevuelveTrabajoOriginal?: boolean; // solo si tipoCaso = 'garantia'
+
+  // ========== TIPO DE TRABAJO (nuevo - condicional) ==========
+  tipoTrabajo: TipoTrabajo;
+  tipoRestauracion?: TipoRestauracion; // solo si tipoTrabajo = 'restauracion'
+
+  // ========== SELECCIÓN DE DIENTES (existente) ==========
   selectedTeeth: ToothNumber[];
 
-  // Type of Work
+  // ========== TIPO DE IMPRESIÓN (nuevo - condicional) ==========
+  tipoImpresion?: TipoImpresion; // solo si tipoTrabajo = 'restauracion'
+  // Si digital:
+  archivoSTL?: string;
+  escanerUtilizado?: EscanerIntraoral;
+  otroEscaner?: string; // solo si escanerUtilizado = 'Otro'
+  // Si convencional:
+  tipoSilicon?: TipoSilicon;
+  notaModeloFisico?: string;
+
+  // ========== TRABAJO SOBRE IMPLANTE (nuevo - condicional) ==========
+  trabajoSobreImplante?: boolean; // solo si tipoTrabajo = 'restauracion'
+  informacionImplante?: InformacionImplante; // solo si trabajoSobreImplante = true
+
+  // ========== MATERIAL (nuevo) ==========
+  material?: Material; // solo si tipoTrabajo = 'restauracion'
+
+  // ========== COLOR Y ESTÉTICA (existente + nuevo) ==========
+  colorInfo: ColorInformation;
+  nivelCaracterizacion?: NivelCaracterizacion;
+  translucidez?: Translucidez;
+
+  // ========== OCLUSIÓN Y DISEÑO (nuevo) ==========
+  oclusionDiseno?: OclusionDiseno; // solo si tipoTrabajo = 'restauracion'
+
+  // ========== TIPOS DE TRABAJO (existente - mantener compatibilidad) ==========
   workTypes: WorkType[];
 
-  // Material Sent
+  // ========== MATERIAL ENVIADO (existente) ==========
   materialSent: MaterialSent;
 
-  // Submission Type
+  // ========== TIPO DE ENVÍO (existente) ==========
   submissionType: SubmissionType;
 
-  // Color Information
-  colorInfo: ColorInformation;
-
-  // Person who articulates the case
+  // ========== PERSONA QUE ARTICULA (existente) ==========
   articulatedBy: 'doctor' | 'tecnico';
 
-  // Signature and Date
+  // ========== INSTRUCCIONES FINALES ==========
+  observacionesClinicas?: string;
+  aceptaTerminos?: boolean;
+
+  // ========== FIRMA Y FECHA (existente) ==========
   signature?: string;
   elaborationDate?: string;
 }
