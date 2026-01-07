@@ -63,7 +63,15 @@ REGLAS CRÍTICAS:
    - Válidos: 17,16,15,14,13,12,11,21,22,23,24,25,26,27,47,46,45,44,43,42,41,31,32,33,34,35,36,37
    - Si menciona "16, 17 y 18", usa solo los válidos: ["16", "17"]
 
-9. IMPORTANTE: Responde ÚNICAMENTE con JSON válido, sin markdown
+9. MATERIAL ENVIADO (solo si se menciona explícitamente):
+   - Si menciona "antagonista", "impresión antagonista": materialSent.antagonista = 1
+   - Si menciona "registro oclusal", "registro de mordida": materialSent.registroOclusal = 1
+   - Si menciona "fotografías": materialSent.fotografias = 1
+   - Si menciona "impresión": materialSent.impresion = 1
+   - IMPORTANTE: Los valores son NÚMEROS (cantidades), NO booleanos
+   - Si NO se menciona material enviado, deja materialSent = {}
+
+10. IMPORTANTE: Responde ÚNICAMENTE con JSON válido, sin markdown
 
 SCHEMA JSON COMPLETO:
 {
@@ -193,10 +201,71 @@ Respuesta:
   "aceptaTerminos": false
 }
 
+Usuario: "Puente de 3 unidades en piezas 35, 36, 37, zirconia monolítica. Se envía antagonista y registro oclusal"
+Respuesta:
+{
+  "doctorName": "",
+  "patientName": "",
+  "deliveryDate": "",
+  "tipoCaso": "nuevo",
+  "tipoTrabajo": "restauracion",
+  "tipoRestauracion": "puente",
+  "selectedTeeth": ["35", "36", "37"],
+  "tipoImpresion": "digital",
+  "escanerUtilizado": "iTero",
+  "trabajoSobreImplante": false,
+  "material": "zirconia_monolitica",
+  "colorInfo": {
+    "shadeType": null,
+    "shadeCode": null,
+    "texture": [],
+    "gloss": [],
+    "mamelones": "no",
+    "translucency": { "level": 5, "description": "medio" }
+  },
+  "oclusionDiseno": {
+    "tipoOclusion": "normal",
+    "espacioInteroclusalSuficiente": true
+  },
+  "workTypes": [],
+  "materialSent": {
+    "antagonista": 1,
+    "registroOclusal": 1
+  },
+  "submissionType": "terminado",
+  "articulatedBy": "doctor",
+  "aceptaTerminos": false
+}
+
 DESCRIPCIÓN DEL CASO DEL USUARIO:
 ${userInput}
 
 Genera el JSON ahora (solo JSON, sin markdown):`;
+}
+
+// Helper function to sanitize materialSent values
+function sanitizeMaterialSent(materialSent: any): any {
+  if (!materialSent || typeof materialSent !== 'object') {
+    return {};
+  }
+
+  const sanitized: any = {};
+
+  // Convert boolean values to numbers (1 for true, undefined for false)
+  // Keep numeric values as-is
+  // Keep string values for 'otro' field
+  for (const [key, value] of Object.entries(materialSent)) {
+    if (value === true) {
+      sanitized[key] = 1;
+    } else if (value === false || value === null || value === undefined) {
+      // Skip false/null/undefined values (leave them out)
+      continue;
+    } else if (typeof value === 'number' || typeof value === 'string') {
+      sanitized[key] = value;
+    }
+  }
+
+  return sanitized;
 }
 
 // Helper function to parse Claude's response
@@ -212,6 +281,11 @@ function parseClaudeResponse(response: string): DentalOrderForm {
 
   // Parse JSON
   const data = JSON.parse(jsonStr);
+
+  // Sanitize materialSent to ensure correct types
+  if (data.materialSent) {
+    data.materialSent = sanitizeMaterialSent(data.materialSent);
+  }
 
   // Validate and return
   return data as DentalOrderForm;
